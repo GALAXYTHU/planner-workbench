@@ -8010,7 +8010,7 @@ html+='</select>';
 html+='<input type="date" class="te-input te-date" value="'+t.deadline+'">';
 html+='<select class="te-input te-monthly">';
 html+='<option value="">\u65E0\u9879\u76EE</option>';
-state.projects.forEach(function(p){
+state.projects.slice().sort(function(a,b){return(a.name||'').localeCompare(b.name||'','zh');}).forEach(function(p){
 html+='<option value="'+p.id+'"'+(t.projectId===p.id?' selected':'')+'>'+escapeHtml(p.name)+'</option>';
 });
 html+='</select>';
@@ -8137,7 +8137,7 @@ var msel=document.getElementById('monthlyTodoProject');
 if(msel){
 var mCurVal=msel.value;
 msel.innerHTML='<option value="">\u65E0\u9879\u76EE</option>';
-state.projects.forEach(function(p){
+state.projects.slice().sort(function(a,b){return(a.name||'').localeCompare(b.name||'','zh');}).forEach(function(p){
 msel.innerHTML+='<option value="'+p.id+'">'+escapeHtml(p.name)+'</option>';
 });
 msel.value=mCurVal;
@@ -8919,13 +8919,20 @@ function saveMonthlyEdit(id){
   t.title=newTitle;
   t.priority=item.querySelector('.te-select').value;
   var newDate=item.querySelector('.te-date').value;
+  var deadlineChanged=newDate&&newDate!==t.deadline;
   if(newDate)t.deadline=newDate;
   t.projectId=item.querySelector('.te-monthly').value||null;
   var remarkEl=item.querySelector('.te-remark');
   if(remarkEl)t.remark=remarkEl.value.trim();
-  dbExec({op:'update',table:'mt_monthly',filter:'id=eq.'+id,patch:{title:t.title,priority:t.priority,deadline:dateOrNull(t.deadline),project_id:t.projectId,remark:t.remark,updated_at:new Date().toISOString()}});
+  var nowIso=new Date().toISOString();
+  dbExec({op:'update',table:'mt_monthly',filter:'id=eq.'+id,patch:{title:t.title,priority:t.priority,deadline:dateOrNull(t.deadline),project_id:t.projectId,remark:t.remark,updated_at:nowIso}});
+  var synced=0;
+  if(deadlineChanged){
+    state.todos.forEach(function(td){if(td.monthlyTodoId===id&&!td.done&&td.deadline!==t.deadline){td.deadline=t.deadline;synced++;}});
+    if(synced>0)dbExec({op:'update',table:'mt_todos',filter:'monthly_todo_id=eq.'+id+'&done=eq.false',patch:{deadline:t.deadline,updated_at:nowIso}});
+  }
   refreshAll();
-  showToast('已保存修改');
+  showToast(synced>0?'已保存修改，'+synced+'条关联待办日期已同步':'已保存修改');
 }
 function postponeMonthlyTodo(id){
   var t=state.monthlyTodos.find(function(x){return x.id===id});
@@ -9048,13 +9055,21 @@ function saveSubtaskEdit(parentId,subId){
   if(!newTitle){showToast('标题不能为空');return;}
   st.title=newTitle;
   st.priority=item.querySelector('.se-select').value;
-  st.deadline=item.querySelector('.se-date').value||'';
+  var newSubDate=item.querySelector('.se-date').value||'';
+  var subDeadlineChanged=newSubDate!==(st.deadline||'');
+  st.deadline=newSubDate;
   var remarkEl=item.querySelector('.se-remark');
   if(remarkEl)st.remark=remarkEl.value.trim();
   mt.subtasks.sort(function(a,b){return(a.deadline||'')<(b.deadline||'')?-1:1});
-  dbExec({op:'update',table:'mt_subtasks',filter:'id=eq.'+subId,patch:{title:st.title,priority:st.priority,deadline:dateOrNull(st.deadline),remark:st.remark,updated_at:new Date().toISOString()}});
+  var nowIso2=new Date().toISOString();
+  dbExec({op:'update',table:'mt_subtasks',filter:'id=eq.'+subId,patch:{title:st.title,priority:st.priority,deadline:dateOrNull(st.deadline),remark:st.remark,updated_at:nowIso2}});
+  var synced=0;
+  if(subDeadlineChanged){
+    state.todos.forEach(function(td){if(td.subtaskId===subId&&!td.done&&td.deadline!==st.deadline){td.deadline=st.deadline;synced++;}});
+    if(synced>0)dbExec({op:'update',table:'mt_todos',filter:'subtask_id=eq.'+subId+'&done=eq.false',patch:{deadline:dateOrNull(st.deadline),updated_at:nowIso2}});
+  }
   refreshAll();
-  showToast('已保存子任务修改');
+  showToast(synced>0?'已保存子任务修改，'+synced+'条关联待办日期已同步':'已保存子任务修改');
 }
 
 /* ==================== Mutations: Notes ==================== */
