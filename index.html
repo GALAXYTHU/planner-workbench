@@ -7537,6 +7537,13 @@ function fmtDate(s){if(!s)return'';var p=s.split('-');return p[1]+'\u6708'+p[2]+
 
 function fmtDateShort(s){if(!s)return'';var p=s.split('-');return parseInt(p[1])+'/'+parseInt(p[2])}
 
+/* 逾期原定日期：天数差 + 统一文案（已顺延N次 · 原定M月D日） */
+function daysSince(dateStr){if(!dateStr)return 0;var p=dateStr.split('-');var d=new Date(parseInt(p[0]),parseInt(p[1])-1,parseInt(p[2]));var n=new Date();var t0=new Date(n.getFullYear(),n.getMonth(),n.getDate());return Math.round((t0-d)/86400000)}
+function postponeText(t){var s='\u5DF2\u987A\u5EF6'+(t.postponeCount||0)+'\u6B21';if(t.originalDeadline)s+=' \u00B7 \u539F\u5B9A'+fmtDate(t.originalDeadline);return s}
+function postponeTitle(t){if(!t.originalDeadline)return'';var n=daysSince(t.originalDeadline);return'\u539F\u5B9A\u622A\u6B62 '+t.originalDeadline+(n>0?'\uFF0C\u5DF2\u62D6'+n+'\u5929':'')}
+function postponeBadge(t){var ti=postponeTitle(t);return '<span class="badge postpone"'+(ti?' title="'+ti+'"':'')+'>'+postponeText(t)+'</span>'}
+function postponeAlert(t){var ti=postponeTitle(t);return '<span class="alert-postpone"'+(ti?' title="'+ti+'"':'')+'>'+postponeText(t)+'</span>'}
+
 function escapeHtml(s){if(!s)return'';return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
 
 function relativeTime(ts){var now=Date.now();var diff=now-ts;var min=Math.floor(diff/60000);var hr=Math.floor(diff/3600000);var day=Math.floor(diff/86400000);if(min<1)return'\u521A\u521A';if(min<60)return min+'\u5206\u949F\u524D';if(hr<24)return hr+'\u5C0F\u65F6\u524D';if(day<7)return day+'\u5929\u524D';var d=new Date(ts);return(d.getMonth()+1)+'\u6708'+d.getDate()+'\u65E5'}
@@ -7736,7 +7743,7 @@ if(mt&&t.subtaskId&&(mt.subtasks||[]).length>0){
 var st=mt.subtasks.find(function(s){return s.id===t.subtaskId});
 if(st)html+='<span class="badge project">\u5B50\u4EFB\u52A1: '+escapeHtml(st.title.length>10?st.title.slice(0,10)+'...':st.title)+'</span>';
 }
-if(t.postponeCount>0)html+='<span class="badge postpone">\u5DF2\u987A\u5EF6'+t.postponeCount+'\u6B21</span>';
+if(t.postponeCount>0)html+=postponeBadge(t);
 html+='</div>';
 if(t.remark)html+='<div class="todo-note">'+escapeHtml(t.remark)+'</div>';
 html+='</div>';
@@ -7986,7 +7993,7 @@ html+='<span class="badge '+t.priority+'">'+t.priority+'</span>';
 var dlCls=k==='overdue'&&!t.done?'deadline overdue':'deadline';
 html+='<span class="badge '+dlCls+'">'+fmtDate(t.deadline)+'</span>';
 if(showProject&&proj)html+='<span class="badge project">'+escapeHtml(proj.name)+'</span>';
-if(t.postponeCount>0)html+='<span class="badge postpone">\u5DF2\u987A\u5EF6'+t.postponeCount+'\u6B21</span>';
+if(t.postponeCount>0)html+=postponeBadge(t);
 html+='</div>';
 if(t.remark)html+='<div class="todo-note">'+escapeHtml(t.remark)+'</div>';
 /* subtasks */
@@ -8334,7 +8341,7 @@ html+='<div class="alert-item">';
 html+='<span class="alert-prio '+t.priority+'">'+t.priority+'</span>';
 html+='<span class="alert-title">'+escapeHtml(t.title)+'</span>';
 if(proj)html+='<span class="alert-meta">'+escapeHtml(proj.name)+'</span>';
-html+='<span class="alert-postpone">\u5DF2\u987A\u5EF6'+t.postponeCount+'\u6B21</span>';
+html+=postponeAlert(t);
 html+='<button class="btn btn-sm btn-outline" data-action="toggle-todo" data-id="'+t.id+'">\u5B8C\u6210</button>';
 html+='<button class="btn btn-sm btn-outline" data-action="postpone-todo" data-id="'+t.id+'">\u987A\u5EF6\u5230\u660E\u5929</button>';
 html+='</div>';
@@ -8345,7 +8352,7 @@ html+='<div class="alert-item">';
 html+='<span class="alert-prio '+t.priority+'">'+t.priority+'</span>';
 html+='<span class="alert-title">'+escapeHtml(t.title)+'\uFF08\u6708\u5EA6\uFF09</span>';
 if(proj)html+='<span class="alert-meta">'+escapeHtml(proj.name)+'</span>';
-html+='<span class="alert-postpone">\u5DF2\u987A\u5EF6'+t.postponeCount+'\u6B21</span>';
+html+=postponeAlert(t);
 html+='<button class="btn btn-sm btn-outline" data-action="toggle-monthly" data-id="'+t.id+'">\u5B8C\u6210</button>';
 html+='<button class="btn btn-sm btn-outline" data-action="postpone-monthly" data-id="'+t.id+'">\u987A\u5EF6\u5230\u4E0B\u6708</button>';
 html+='</div>';
