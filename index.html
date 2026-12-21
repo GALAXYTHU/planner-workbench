@@ -8782,7 +8782,10 @@ function saveTodoEdit(id){
   t.title=newTitle;
   t.priority=item.querySelector('.te-select').value;
   var newDate=item.querySelector('.te-date').value;
+  var todoDateChanged=newDate&&newDate!==t.deadline;
   if(newDate)t.deadline=newDate;
+  var todoCleared=0;
+  if(todoDateChanged&&(t.postponeCount>0||t.originalDeadline)){t.postponeCount=0;t.originalDeadline=null;todoCleared=1;}
   var newMtId=item.querySelector('.te-monthly').value||null;
   t.monthlyTodoId=newMtId;
   var subSel=item.querySelector('.te-subtask');
@@ -8795,9 +8798,11 @@ function saveTodoEdit(id){
   }else{
     t.projectId=null;
   }
-  dbExec({op:'update',table:'mt_todos',filter:'id=eq.'+id,patch:{title:t.title,priority:t.priority,deadline:dateOrNull(t.deadline),remark:t.remark,project_id:t.projectId,monthly_todo_id:t.monthlyTodoId,subtask_id:t.subtaskId,updated_at:new Date().toISOString()}});
+  var todoPatch={title:t.title,priority:t.priority,deadline:dateOrNull(t.deadline),remark:t.remark,project_id:t.projectId,monthly_todo_id:t.monthlyTodoId,subtask_id:t.subtaskId,updated_at:new Date().toISOString()};
+  if(todoCleared){todoPatch.postpone_count=0;todoPatch.original_deadline=null;}
+  dbExec({op:'update',table:'mt_todos',filter:'id=eq.'+id,patch:todoPatch});
   refreshAll();
-  showToast('已保存修改');
+  showToast(todoCleared?'已保存修改，已清除该待办的逾期顺延提示':'已保存修改');
 }
 function postponeTodo(id){
   var t=state.todos.find(function(x){return x.id===id});
@@ -8925,14 +8930,28 @@ function saveMonthlyEdit(id){
   var remarkEl=item.querySelector('.te-remark');
   if(remarkEl)t.remark=remarkEl.value.trim();
   var nowIso=new Date().toISOString();
-  dbExec({op:'update',table:'mt_monthly',filter:'id=eq.'+id,patch:{title:t.title,priority:t.priority,deadline:dateOrNull(t.deadline),project_id:t.projectId,remark:t.remark,updated_at:nowIso}});
-  var synced=0;
+  var monthlyPatch={title:t.title,priority:t.priority,deadline:dateOrNull(t.deadline),project_id:t.projectId,remark:t.remark,updated_at:nowIso};
+  var monthlyCleared=0;
+  if(deadlineChanged&&(t.postponeCount>0||t.originalDeadline)){
+    t.postponeCount=0;t.originalDeadline=null;monthlyCleared=1;
+    monthlyPatch.postpone_count=0;monthlyPatch.original_deadline=null;
+  }
+  dbExec({op:'update',table:'mt_monthly',filter:'id=eq.'+id,patch:monthlyPatch});
+  var synced=0,cleared=0;
   if(deadlineChanged){
-    state.todos.forEach(function(td){if(td.monthlyTodoId===id&&!td.done&&td.deadline!==t.deadline){td.deadline=t.deadline;synced++;}});
-    if(synced>0)dbExec({op:'update',table:'mt_todos',filter:'monthly_todo_id=eq.'+id+'&done=eq.false',patch:{deadline:t.deadline,updated_at:nowIso}});
+    state.todos.forEach(function(td){
+      if(td.monthlyTodoId!==id||td.done)return;
+      if(td.deadline!==t.deadline){td.deadline=t.deadline;synced++;}
+      if(td.postponeCount>0||td.originalDeadline){td.postponeCount=0;td.originalDeadline=null;cleared++;}
+    });
+    if(synced>0||cleared>0)dbExec({op:'update',table:'mt_todos',filter:'monthly_todo_id=eq.'+id+'&done=eq.false',patch:{deadline:dateOrNull(t.deadline),postpone_count:0,original_deadline:null,updated_at:nowIso}});
   }
   refreshAll();
-  showToast(synced>0?'已保存修改，'+synced+'条关联待办日期已同步':'已保存修改');
+  var editMsg='已保存修改';
+  if(synced>0)editMsg+='，'+synced+'条关联待办日期已同步';
+  if(cleared>0)editMsg+='，已清除'+cleared+'条待办的逾期顺延提示';
+  if(cleared===0&&monthlyCleared>0)editMsg+='，已清除该任务的逾期顺延提示';
+  showToast(editMsg);
 }
 function postponeMonthlyTodo(id){
   var t=state.monthlyTodos.find(function(x){return x.id===id});
@@ -9063,13 +9082,20 @@ function saveSubtaskEdit(parentId,subId){
   mt.subtasks.sort(function(a,b){return(a.deadline||'')<(b.deadline||'')?-1:1});
   var nowIso2=new Date().toISOString();
   dbExec({op:'update',table:'mt_subtasks',filter:'id=eq.'+subId,patch:{title:st.title,priority:st.priority,deadline:dateOrNull(st.deadline),remark:st.remark,updated_at:nowIso2}});
-  var synced=0;
+  var synced=0,cleared=0;
   if(subDeadlineChanged){
-    state.todos.forEach(function(td){if(td.subtaskId===subId&&!td.done&&td.deadline!==st.deadline){td.deadline=st.deadline;synced++;}});
-    if(synced>0)dbExec({op:'update',table:'mt_todos',filter:'subtask_id=eq.'+subId+'&done=eq.false',patch:{deadline:dateOrNull(st.deadline),updated_at:nowIso2}});
+    state.todos.forEach(function(td){
+      if(td.subtaskId!==subId||td.done)return;
+      if(td.deadline!==st.deadline){td.deadline=st.deadline;synced++;}
+      if(td.postponeCount>0||td.originalDeadline){td.postponeCount=0;td.originalDeadline=null;cleared++;}
+    });
+    if(synced>0||cleared>0)dbExec({op:'update',table:'mt_todos',filter:'subtask_id=eq.'+subId+'&done=eq.false',patch:{deadline:dateOrNull(st.deadline),postpone_count:0,original_deadline:null,updated_at:nowIso2}});
   }
   refreshAll();
-  showToast(synced>0?'已保存子任务修改，'+synced+'条关联待办日期已同步':'已保存子任务修改');
+  var subMsg='已保存子任务修改';
+  if(synced>0)subMsg+='，'+synced+'条关联待办日期已同步';
+  if(cleared>0)subMsg+='，已清除'+cleared+'条待办的逾期顺延提示';
+  showToast(subMsg);
 }
 
 /* ==================== Mutations: Notes ==================== */
